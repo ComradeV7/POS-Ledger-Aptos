@@ -4,7 +4,13 @@ All terminals in a store share one hub, so each card has one counter per store.
 A store may hold at most min(L, max(0, last known balance)) of spend the server hasn't
 acknowledged. The counter is saved to disk and drops only when the server acknowledges
 the upload. A hub that loses its file knows nothing about any card, so it declines
-everything offline until it hears from the server again (fail closed).
+everything until it looks the card up online again (fail closed).
+
+Known limit: that lookup starts a fresh allowance. Spend the hub had already authorised but not yet
+uploaded is forgotten along with the file (the goods are gone and the event never reaches the
+server), so after one loss a store can hand out up to L it never reported plus up to L more.
+A crash mid-write is NOT such a case: the file is replaced atomically and written before the goods
+are released. A stale backup restored over the file loses the same way a deleted file does.
 """
 import json
 import os
