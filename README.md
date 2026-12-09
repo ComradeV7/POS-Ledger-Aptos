@@ -138,6 +138,23 @@ tests/        unit and integration tests
 DESIGN.md     design, data model, trade-offs, failure modes
 ```
 
+## How it was built
+
+Simple first, then better, one working step at a time, with tests passing before the next step began:
+
+1. A stack that starts with one command, and idempotent ingest (the simplest version that never double counts).
+2. An independent model and a seeded workload generator, so there was always something to check against.
+3. Sales, voids, returns and returns that arrive early.
+4. Day close and linked adjustments.
+5. Gift cards: exact online, capped offline.
+6. Rebuild with hashes, then snapshots.
+7. Loyalty, then explain and flags.
+8. The chaos run and the benchmark.
+9. The live page.
+
+A clean copy of the project (no history, no caches) was started with a single `docker compose up`, and the
+full test suite was run from it, to make sure nothing depends on files that only exist on one machine.
+
 ## Known limits
 
 - **A hub that loses its counter file can cost extra.** It refuses every card until it looks
