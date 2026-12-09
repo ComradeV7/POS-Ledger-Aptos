@@ -11,9 +11,6 @@ all started by Docker Compose.
 > The reasoning behind the design, with a diagram, the data model and a table of what can fail, is in
 > **[DESIGN.md](DESIGN.md)**.
 
-<!-- add docs/demo.gif (30-45 s: traffic, a day close, "why?", Verify) and uncomment:
-![60-second demo](docs/demo.gif) -->
-
 ## What it does
 
 - **Counts every event exactly once**, however many times it is sent and to whichever server.
