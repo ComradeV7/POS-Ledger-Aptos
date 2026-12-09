@@ -17,5 +17,9 @@ chaos:
 	AUTO_CLOSE=0 docker compose up -d --build
 	docker compose --profile harness run --rm --build chaos $(ARGS)
 
+# traffic to watch on http://localhost:8080/live (stack must be up): make demo ARGS="--rate 6"
+demo:
+	docker compose --profile harness run --rm --entrypoint python chaos -m harness.demo $(ARGS)
+
 down:
 	docker compose down -v
