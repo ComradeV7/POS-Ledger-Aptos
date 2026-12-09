@@ -152,9 +152,6 @@ Simple first, then better, one working step at a time, with tests passing before
 8. The chaos run and the benchmark.
 9. The live page.
 
-A clean copy of the project (no history, no caches) was started with a single `docker compose up`, and the
-full test suite was run from it, to make sure nothing depends on files that only exist on one machine.
-
 ## Known limits
 
 - **A hub that loses its counter file can cost extra.** It refuses every card until it looks
