@@ -3,7 +3,7 @@
 The caller holds the lock for the thing being spent and passes its balance. The decision is saved
 on the event, so a retry gets the same answer and a rebuild replays it instead of deciding again.
 """
-from . import config
+from . import config, db
 from .errors import ClientError
 from .events import Event, content_hash
 
@@ -24,4 +24,5 @@ def decide_once(cur, ev: Event, balance: int, cost: int) -> tuple[str, bool]:
     outcome = "APPROVED" if balance >= cost else "DECLINED"
     stored = insert_event(cur, config.ONLINE_STORE_ID, ev, outcome=outcome)
     apply(cur, stored)                         # the same path rebuild uses
+    db.notify_changed(cur)
     return outcome, False

@@ -44,3 +44,8 @@ def lock_for_ingest(cur, store_id: int) -> None:
     cur.execute("SELECT pg_advisory_xact_lock_shared(%s)", (REBUILD_KEY,))
     # one store is processed serially, so seq order matches commit order within a store
     cur.execute("SELECT pg_advisory_xact_lock(%s, %s)", (STORE_LOCK_CLASS, store_id))
+
+
+def notify_changed(cur) -> None:
+    """Wake live-stream listeners when this transaction commits (a rollback sends nothing)."""
+    cur.execute("SELECT pg_notify('ledger', '')")

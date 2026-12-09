@@ -34,6 +34,8 @@ def ingest_batch(store_id: int, raw_events: list[dict], received_at=None, intern
                             **({"reason": reason} if reason else {})})
         card_balances = _balances(cur, "gift_cards", "card_id", "balance_minor", cards)
         account_balances = _balances(cur, "loyalty_accounts", "account_id", "balance_points", accounts)
+        if any(r["status"] == ACCEPTED for r in results):
+            db.notify_changed(cur)
     return {"results": results, "cards": card_balances, "accounts": account_balances}
 
 

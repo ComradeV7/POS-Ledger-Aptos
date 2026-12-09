@@ -1,0 +1,274 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>POS Ledger · Live</title>
+<style>
+  :root {
+    --bg: #f6f7f9; --card: #fff; --ink: #1c2330; --muted: #6b7587; --line: #e3e6ec;
+    --up: #0f8a4f; --down: #c2371f; --warn: #b26a00; --warn-bg: #fff3dc; --accent: #2457d6;
+    --open: #2457d6; --closed: #5b6577;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root { --bg: #11151c; --card: #181e28; --ink: #e8ecf3; --muted: #8b95a8; --line: #2a3242;
+            --up: #4cc38a; --down: #ff7a62; --warn: #ffb54d; --warn-bg: #3a2c12; --accent: #7aa2ff;
+            --open: #7aa2ff; --closed: #98a2b5; }
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--bg); color: var(--ink);
+         font: 14px/1.45 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; }
+  header { display: flex; flex-wrap: wrap; gap: 12px 20px; align-items: center; padding: 14px 20px;
+           background: var(--card); border-bottom: 1px solid var(--line); position: sticky; top: 0; z-index: 2; }
+  h1 { font-size: 16px; margin: 0; letter-spacing: .2px; }
+  .pill { display: inline-flex; align-items: center; gap: 6px; padding: 2px 10px; border-radius: 99px;
+          background: var(--bg); border: 1px solid var(--line); font-size: 12px; color: var(--muted); }
+  .dot { width: 8px; height: 8px; border-radius: 50%; background: var(--muted); }
+  .live .dot { background: var(--up); animation: pulse 2s infinite; }
+  .retry .dot { background: var(--warn); }
+  @keyframes pulse { 50% { opacity: .35; } }
+  .spacer { flex: 1; }
+  input, button { font: inherit; padding: 5px 10px; border-radius: 6px; border: 1px solid var(--line);
+                  background: var(--card); color: var(--ink); }
+  input { width: 110px; }
+  button { cursor: pointer; }
+  button.primary { background: var(--accent); border-color: var(--accent); color: #fff; }
+  .stat { color: var(--muted); font-size: 12px; }
+  .stat b { color: var(--ink); font-variant-numeric: tabular-nums; }
+
+  main { padding: 16px 20px 40px; max-width: 1400px; margin: 0 auto; }
+  #banner { display: none; margin-bottom: 14px; padding: 10px 14px; border-radius: 8px; border: 1px solid var(--line);
+            background: var(--card); }
+  #banner.ok { border-color: var(--up); } #banner.bad { border-color: var(--down); }
+  #banner.info { border-color: var(--warn); background: var(--warn-bg); }
+  .flags { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 16px; }
+  .flagbox { background: var(--card); border: 1px solid var(--line); border-radius: 8px; padding: 6px 12px;
+             text-decoration: none; color: var(--muted); min-width: 150px; }
+  .flagbox b { display: block; font-size: 20px; font-variant-numeric: tabular-nums; color: var(--muted); }
+  .flagbox.hot { border-color: var(--warn); color: var(--warn); background: var(--warn-bg); }
+  .flagbox.hot b { color: var(--warn); }
+  .cols { display: grid; grid-template-columns: minmax(0, 1.15fr) minmax(0, 1fr); gap: 16px; }
+  @media (max-width: 1000px) { .cols { grid-template-columns: 1fr; } }
+  section { background: var(--card); border: 1px solid var(--line); border-radius: 10px; overflow: hidden; }
+  section h2 { margin: 0; padding: 10px 14px; font-size: 13px; text-transform: uppercase; letter-spacing: .6px;
+               color: var(--muted); border-bottom: 1px solid var(--line); display: flex; justify-content: space-between; }
+  .scroll { max-height: 640px; overflow: auto; }
+  table { width: 100%; border-collapse: collapse; }
+  th, td { padding: 6px 12px; text-align: left; border-bottom: 1px solid var(--line); white-space: nowrap; }
+  th { color: var(--muted); font-weight: 500; font-size: 12px; position: sticky; top: 0; background: var(--card); }
+  td.n, th.n { text-align: right; font-variant-numeric: tabular-nums; }
+  tr:last-child td { border-bottom: 0; }
+  .empty { padding: 28px; text-align: center; color: var(--muted); }
+  .up { color: var(--up); } .down { color: var(--down); } .zero { color: var(--muted); }
+  .chip { display: inline-block; padding: 0 8px; border-radius: 99px; font-size: 11px; line-height: 18px;
+          border: 1px solid var(--line); color: var(--muted); margin-right: 4px; }
+  .chip.OPEN { color: var(--open); border-color: var(--open); }
+  .chip.CLOSED { color: var(--closed); background: var(--bg); }
+  .chip.LATE_ADJUSTMENT { color: var(--warn); border-color: var(--warn); }
+  .chip.PARKED_ORPHAN { color: var(--muted); border-style: dashed; }
+  .chip.flag { color: var(--down); border-color: var(--down); }
+  .flash-up { animation: fu 1.4s ease-out; } .flash-down { animation: fd 1.4s ease-out; }
+  @keyframes fu { from { background: color-mix(in srgb, var(--up) 28%, transparent); } }
+  @keyframes fd { from { background: color-mix(in srgb, var(--down) 28%, transparent); } }
+  tr.mismatch td { background: color-mix(in srgb, var(--down) 18%, transparent); }
+  a { color: var(--accent); text-decoration: none; } a:hover { text-decoration: underline; }
+  .id { font-family: ui-monospace, Consolas, monospace; font-size: 12px; color: var(--muted); }
+</style>
+</head>
+<body>
+<header>
+  <h1>POS Ledger · Live</h1>
+  <span id="conn" class="pill retry"><span class="dot"></span><span id="connText">connecting…</span></span>
+  <label class="stat">Store <input id="store" placeholder="all stores" inputmode="numeric"></label>
+  <button id="watch" class="primary">Watch</button>
+  <span class="spacer"></span>
+  <span class="stat">events seen <b id="seen">0</b></span>
+  <span class="stat"><b id="rate">0.0</b> / s</span>
+  <button id="verify" title="Re-read every row below from the REST API and compare">Verify values</button>
+</header>
+<main>
+  <div id="banner"></div>
+  <div class="flags" id="flags"></div>
+  <div class="cols">
+    <section>
+      <h2><span>Store-days</span><span id="rowsNote"></span></h2>
+      <div class="scroll"><table>
+        <thead><tr><th>Store</th><th>Business date</th><th>Status</th>
+          <th class="n">Regular</th><th class="n">Adjustments</th><th class="n">Total</th><th></th></tr></thead>
+        <tbody id="days"></tbody>
+      </table><div id="daysEmpty" class="empty">Waiting for activity…</div></div>
+    </section>
+    <section>
+      <h2><span>Events</span><span id="feedNote"></span></h2>
+      <div class="scroll"><table>
+        <thead><tr><th>Time</th><th>Store</th><th>Event</th><th class="n">Effect</th><th>What happened</th></tr></thead>
+        <tbody id="feed"></tbody>
+      </table><div id="feedEmpty" class="empty">Waiting for activity…</div></div>
+    </section>
+  </div>
+</main>
+
+<script>
+"use strict";
+const KNOWN_FLAGS = ["OVER_RETURN", "RETURN_AGAINST_VOID", "LATE_OVER_48H", "CARD_OVERSPEND",
+                     "OFFLINE_UNASSIGNED_STORE", "LOYALTY_NEGATIVE"];
+const MAX_DAYS = 80, MAX_FEED = 200;
+const $ = id => document.getElementById(id);
+let es = null, store = null, seen = 0, stamps = [], rows = new Map(), flagCounts = {};
+
+const money = m => (m < 0 ? "−" : "") + "$" + (Math.abs(m) / 100).toLocaleString(undefined,
+  { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+const cls = m => m > 0 ? "up" : m < 0 ? "down" : "zero";
+function el(tag, props = {}, ...kids) {
+  const n = Object.assign(document.createElement(tag), props);
+  kids.forEach(k => n.append(k)); return n;
+}
+const chip = (text, c = "") => el("span", { className: "chip " + c, textContent: text });
+
+// ---- connection ----
+function connect() {
+  if (es) es.close();
+  const q = new URLSearchParams({ backfill: 30 });
+  if (store) q.set("store_id", store);
+  es = new EventSource("/v1/stream?" + q);
+  es.onopen = () => status(true);
+  es.onerror = () => { status(false); if (es.readyState === EventSource.CLOSED) setTimeout(connect, 2000); };
+  es.addEventListener("ledger", e => onLedger(JSON.parse(e.data)));
+  es.addEventListener("reset", () => { banner("info", "Missed too much while disconnected — reloading the board from the server."); clearBoard(); connect(); });
+}
+function status(live) {
+  $("conn").className = "pill " + (live ? "live" : "retry");
+  $("connText").textContent = live ? "live" : "reconnecting…";
+}
+
+// ---- incoming ----
+function onLedger(msg) {
+  msg.days.forEach(upsertDay);
+  msg.events.forEach(addEvent);
+  renderFlags(msg.flag_counts);
+  seen += msg.events.length; stamps.push(...msg.events.map(() => Date.now()));
+  $("seen").textContent = seen.toLocaleString();
+}
+
+function upsertDay(d) {
+  const key = d.store_id + "|" + d.business_date, old = rows.get(key);
+  const tr = old ? old.tr : el("tr");
+  if (!old) {
+    rows.set(key, { tr, d });
+    $("days").prepend(tr);
+    if (rows.size > MAX_DAYS) {                                   // drop the stalest
+      const last = $("days").lastElementChild;
+      for (const [k, v] of rows) if (v.tr === last) rows.delete(k);
+      last.remove();
+    }
+  } else {
+    $("days").prepend(tr);                                        // most recently changed first
+    old.d = d;
+  }
+  tr.dataset.key = key; tr.classList.remove("mismatch");
+  tr.replaceChildren(
+    el("td", { textContent: d.store_id }), el("td", { textContent: d.business_date }),
+    el("td", {}, chip(d.status, d.status)),
+    el("td", { className: "n " + cls(d.regular_net_minor), textContent: money(d.regular_net_minor) }),
+    el("td", { className: "n " + cls(d.adjustments_minor), textContent: money(d.adjustments_minor) }),
+    el("td", { className: "n " + cls(d.total_minor), textContent: money(d.total_minor) }),
+    el("td", {}, el("a", { href: `/v1/stores/${d.store_id}/days/${d.business_date}/explain`, target: "_blank",
+                           textContent: "why?", title: "Every line behind this total" })));
+  if (old) {
+    const delta = d.total_minor - old.prevTotal;
+    if (delta) { tr.classList.remove("flash-up", "flash-down"); void tr.offsetWidth;
+                 tr.classList.add(delta > 0 ? "flash-up" : "flash-down"); }
+  }
+  rows.get(key).prevTotal = d.total_minor;
+  $("daysEmpty").style.display = "none";
+  $("rowsNote").textContent = rows.size + " shown";
+}
+
+const LABEL = { SALE: "Sale", RETURN: "Return", VOID: "Void", GIFTCARD_REDEEM: "Gift card", GIFTCARD_ISSUED: "Card issued",
+                LOYALTY_EARN: "Points earned", LOYALTY_BURN: "Points spent", DAY_CLOSED: "Day closed" };
+
+function addEvent(e) {
+  const money_ = e.lines.length ? e.lines.reduce((s, l) => s + l.delta_minor, 0) : null;
+  let effect = "", c = "zero";
+  if (money_ !== null) { effect = money(money_); c = cls(money_); }
+  else if (e.type === "LOYALTY_EARN") { effect = "+" + e.points + " pts"; c = "up"; }
+  else if (e.type === "LOYALTY_BURN") { effect = (e.outcome === "DECLINED" ? "" : "−") + e.points + " pts"; c = e.outcome === "DECLINED" ? "zero" : "down"; }
+  else if (e.type === "GIFTCARD_REDEEM") { effect = (e.outcome === "DECLINED" ? "" : "−") + money(e.amount).replace("−", ""); c = e.outcome === "DECLINED" ? "zero" : "down"; }
+  else if (e.type === "GIFTCARD_ISSUED") { effect = money(e.amount); c = "up"; }
+
+  const what = el("td");
+  e.lines.forEach(l => what.append(chip(l.disposition.replace(/_/g, " ").toLowerCase(), l.disposition),
+    ...(l.original_date !== l.posting_date ? [el("span", { className: "id", textContent: "for " + l.original_date + " " })] : [])));
+  if (e.outcome) what.append(chip(e.outcome.toLowerCase(), e.outcome));
+  e.flags.forEach(f => what.append(chip(f, "flag")));
+  if (e.type === "DAY_CLOSED") what.append(chip("closed " + e.business_date));
+
+  const subject = e.sale_id || e.card_id || e.account_id || "";
+  const tr = el("tr", {},
+    el("td", { className: "id", textContent: new Date().toLocaleTimeString() }),
+    el("td", { textContent: e.store_id || "online" }),
+    el("td", {}, `${LABEL[e.type] || e.type} `, el("span", { className: "id", textContent: subject })),
+    el("td", { className: "n " + c, textContent: effect }), what);
+  $("feed").prepend(tr);
+  while ($("feed").children.length > MAX_FEED) $("feed").lastElementChild.remove();
+  $("feedEmpty").style.display = "none";
+  $("feedNote").textContent = "latest " + $("feed").children.length;
+}
+
+function renderFlags(counts) {
+  flagCounts = counts;
+  const names = [...new Set([...KNOWN_FLAGS, ...Object.keys(counts)])];
+  $("flags").replaceChildren(...names.map(n => {
+    const v = counts[n] || 0;
+    return el("a", { className: "flagbox" + (v ? " hot" : ""), target: "_blank",
+                     href: "/v1/flags?flag=" + n + (store ? "&store_id=" + store : "") },
+             n.replace(/_/g, " ").toLowerCase(), el("b", { textContent: v.toLocaleString() }));
+  }));
+}
+
+// ---- checking the numbers ----
+async function verify() {
+  banner("info", "Checking every row against the REST API…");
+  let bad = await mismatches();
+  if (bad.length) { await new Promise(r => setTimeout(r, 800)); bad = await mismatches(); }  // a commit may have landed mid-check
+  rows.forEach(({ tr }) => tr.classList.remove("mismatch"));
+  bad.forEach(k => rows.get(k) && rows.get(k).tr.classList.add("mismatch"));
+  const flagsOk = await flagsMatch();
+  const n = rows.size;
+  if (!bad.length && flagsOk) banner("ok", `✔ All ${n} rows and the flag counts match the API.`);
+  else banner("bad", `✘ ${bad.length} of ${n} rows differ from the API (highlighted)` + (flagsOk ? "" : "; flag counts differ") +
+    ". Under heavy traffic a row can be a moment behind — press Verify again.");
+}
+async function mismatches() {
+  const out = [];
+  await Promise.all([...rows].map(async ([key, { d }]) => {
+    const r = await (await fetch(`/v1/stores/${d.store_id}/days/${d.business_date}`)).json();
+    if (r.status !== d.status || r.total_minor !== d.total_minor || r.regular_net_minor !== d.regular_net_minor ||
+        r.adjustments_minor !== d.adjustments_minor) out.push(key);
+  }));
+  return out;
+}
+async function flagsMatch() {
+  const url = store ? `/v1/stores/${store}/flags?limit=1` : "/v1/flags?limit=1";
+  const api = (await (await fetch(url)).json()).counts;
+  const mine = Object.fromEntries(Object.entries(flagCounts).filter(([, v]) => v));
+  return JSON.stringify(Object.entries(api).sort()) === JSON.stringify(Object.entries(mine).sort());
+}
+function banner(kind, text) { const b = $("banner"); b.className = kind; b.textContent = text; b.style.display = "block"; }
+
+// ---- plumbing ----
+function clearBoard() {
+  rows.clear(); $("days").replaceChildren(); $("feed").replaceChildren(); seen = 0; stamps = [];
+  $("seen").textContent = "0"; $("daysEmpty").style.display = $("feedEmpty").style.display = "block";
+}
+$("watch").onclick = () => { store = $("store").value.trim() || null; clearBoard(); $("banner").style.display = "none"; connect(); };
+$("store").onkeydown = e => { if (e.key === "Enter") $("watch").click(); };
+$("verify").onclick = verify;
+setInterval(() => {
+  const now = Date.now(); stamps = stamps.filter(t => now - t < 5000);
+  $("rate").textContent = (stamps.length / 5).toFixed(1);
+}, 500);
+renderFlags({}); connect();
+</script>
+</body>
+</html>

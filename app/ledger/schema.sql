@@ -17,8 +17,10 @@ CREATE TABLE IF NOT EXISTS events (
     payload        JSONB       NOT NULL,
     payload_hash   TEXT        NOT NULL,
     outcome        TEXT,                           -- saved online decision (later steps)
+    txid           XID8        NOT NULL DEFAULT pg_current_xact_id(),   -- lets the live stream tell "committed" from "not yet"
     UNIQUE (store_id, event_id)                    -- the exactly-once guard
 );
+CREATE INDEX IF NOT EXISTS events_stream_idx ON events (txid, seq);
 CREATE INDEX IF NOT EXISTS events_sale_idx ON events (sale_id);
 -- one SALE per sale_id: a second one with a new event_id is a conflict, first writer wins
 CREATE UNIQUE INDEX IF NOT EXISTS one_sale_per_sale_id ON events (sale_id) WHERE type = 'SALE';

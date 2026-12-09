@@ -2,11 +2,13 @@ import asyncio
 import logging
 from contextlib import asynccontextmanager
 from datetime import date, datetime
+from pathlib import Path as FilePath
 
-from fastapi import FastAPI, HTTPException, Path
+from fastapi import FastAPI, HTTPException, Path, Request
+from fastapi.responses import HTMLResponse, RedirectResponse, StreamingResponse
 from pydantic import BaseModel, StrictInt
 
-from . import config, db, dayclose, giftcards, loyalty, rebuild, reports
+from . import config, db, dayclose, giftcards, loyalty, rebuild, reports, stream
 from .errors import ClientError
 from .ingest import ingest_batch
 
@@ -18,7 +20,9 @@ async def lifespan(app: FastAPI):
     db.open_pool()
     db.apply_schema()
     closer = asyncio.create_task(dayclose.closer_loop()) if config.AUTO_CLOSE else None
+    listener = asyncio.create_task(stream.listen_loop())
     yield
+    listener.cancel()
     if closer:
         closer.cancel()
     db.pool.close()
@@ -165,3 +169,34 @@ def get_card(card_id: str):
 @app.post("/v1/giftcards/{card_id}/redeem")
 def redeem(card_id: str, req: RedeemRequest):
     return _card_call(giftcards.redeem_online, card_id, req.event_id, req.amount, req.occurred_at)
+
+
+# ---- live view ----
+
+LIVE_PAGE = FilePath(__file__).parent / "static" / "live.html"
+
+
+@app.get("/", include_in_schema=False)
+def home():
+    return RedirectResponse("/live")
+
+
+@app.get("/live", response_class=HTMLResponse, include_in_schema=False)
+def live_page():
+    return LIVE_PAGE.read_text(encoding="utf-8")
+
+
+@app.get("/v1/stream")
+async def event_stream(request: Request, store_id: int | None = None, backfill: int = 30, since: str | None = None):
+    """Server-sent events: every committed event with its effect on the books.
+
+    A browser resends the last id it saw (Last-Event-ID) when it reconnects, to either replica, and
+    continues from there. `since` does the same for other clients."""
+    if store_id is not None and store_id < 1:
+        raise HTTPException(422, "store_id must be 1 or more")
+    if not 0 <= backfill <= 200:
+        raise HTTPException(422, "backfill must be 0..200")
+    resume = request.headers.get("last-event-id") or since
+    return StreamingResponse(stream.event_stream(request, store_id, resume, backfill),
+                             media_type="text/event-stream",
+                             headers={"Cache-Control": "no-cache", "X-Accel-Buffering": "no"})

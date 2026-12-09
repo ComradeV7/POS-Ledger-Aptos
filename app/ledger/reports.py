@@ -29,6 +29,24 @@ def _day_row(cur, store_id: int, day: date) -> tuple:
     return cur.fetchone()
 
 
+def days_many(cur, pairs) -> list[dict]:
+    """Totals for many (store, date) pairs in one statement; same rules as _day_row."""
+    pairs = sorted(set(pairs))
+    if not pairs:
+        return []
+    cur.execute(
+        """SELECT p.store_id, p.day,
+                  coalesce(d.status, CASE WHEN s.closed_through >= p.day THEN 'CLOSED' ELSE 'OPEN' END),
+                  coalesce(d.regular_net_minor, 0), coalesce(d.adjustments_minor, 0)
+           FROM unnest(%s::int[], %s::date[]) AS p(store_id, day)
+           LEFT JOIN day_totals d ON d.store_id = p.store_id AND d.business_date = p.day
+           LEFT JOIN store_state s ON s.store_id = p.store_id
+           ORDER BY 1, 2""",
+        ([s for s, _ in pairs], [d for _, d in pairs]))
+    return [{"store_id": s, "business_date": d.isoformat(), "status": status, "regular_net_minor": reg,
+             "adjustments_minor": adj, "total_minor": reg + adj} for s, d, status, reg, adj in cur.fetchall()]
+
+
 def day_total(store_id: int, day: date) -> dict:
     with db.pool.connection() as conn:       # one statement: one snapshot
         status, regular, adjustments = _day_row(conn.cursor(), store_id, day)
