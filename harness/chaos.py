@@ -171,6 +171,8 @@ def explain_failures(gw: Gateway, closed: dict, sample: int, seed: int) -> list:
 
 def preflight() -> Docker | None:
     for name, url in (("nginx", NGINX), ("api1", API1), ("api2", API2)):
+        if not _wait_healthy(url, seconds=90):               # the stack may have just been started
+            sys.exit(f"{name} did not become healthy at {url}")
         h = httpx.get(f"{url}/health", timeout=10).json()
         if h.get("auto_close") is not False:
             sys.exit(f"{name} has the 02:00 closer on: start the stack with AUTO_CLOSE=0 (make chaos does)")
