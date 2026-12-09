@@ -1,0 +1,80 @@
+services:
+  db:
+    image: postgres:16
+    environment:
+      POSTGRES_USER: ledger
+      POSTGRES_PASSWORD: ledger
+      POSTGRES_DB: ledger
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ledger"]
+      interval: 2s
+      timeout: 3s
+      retries: 30
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+
+  # two identical replicas: lets us prove ingest is safe when the same event hits both
+  api1: &api
+    build: ./app
+    environment:
+      DATABASE_URL: postgresql://ledger:ledger@db:5432/ledger
+      STORE_TZ: Asia/Kolkata
+      ALLOW_CLOCK_OVERRIDE: "1"   # test/harness only: lets a batch carry its own received_at
+      AUTO_CLOSE: "${AUTO_CLOSE:-1}"   # the 02:00 closer; tests start the stack with AUTO_CLOSE=0
+      CLOSE_GRACE_MIN: "${CLOSE_GRACE_MIN:-0}"
+    depends_on:
+      db:
+        condition: service_healthy
+  api2:
+    <<: *api
+
+  nginx:
+    image: nginx:1.27-alpine
+    volumes:
+      - ./nginx/nginx.conf:/etc/nginx/nginx.conf:ro
+    ports:
+      - "8080:80"
+    depends_on: [api1, api2]
+
+  # docker compose --profile test run --rm tests
+  tests:
+    profiles: [test]
+    build: ./app
+    working_dir: /work
+    volumes:
+      - ./app:/work/app
+      - ./tests:/work/tests
+      - ./harness:/work/harness
+      - ./hub:/work/hub
+    environment:
+      DATABASE_URL: postgresql://ledger:ledger@db:5432/ledger
+      STORE_TZ: Asia/Kolkata
+      API1_URL: http://api1:8000
+      API2_URL: http://api2:8000
+      PYTHONPATH: /work/app:/work
+    entrypoint: ["pytest", "-q", "/work/tests"]
+    depends_on: [api1, api2]
+
+  # docker compose --profile harness run --rm chaos   (or: make chaos)
+  # the Docker socket lets it SIGKILL api2 mid-run; without it that one check is skipped
+  chaos:
+    profiles: [harness]
+    build: ./app
+    working_dir: /work
+    volumes:
+      - ./app:/work/app
+      - ./harness:/work/harness
+      - ./hub:/work/hub
+      - /var/run/docker.sock:/var/run/docker.sock
+    environment:
+      DATABASE_URL: postgresql://ledger:ledger@db:5432/ledger
+      STORE_TZ: Asia/Kolkata
+      NGINX_URL: http://nginx:80
+      API1_URL: http://api1:8000
+      API2_URL: http://api2:8000
+      PYTHONPATH: /work/app:/work
+    entrypoint: ["python", "-u", "-m", "harness.chaos"]
+    depends_on: [nginx]
+
+volumes:
+  pgdata:
